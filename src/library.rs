@@ -36,7 +36,7 @@ fn get_current_system_path(system_info: &SystemInfo, r_version: [u32; 2]) -> Pat
 pub enum LocalMetadata {
     /// For local folders. The mtime of the source folder at the time of building
     Mtime(i64),
-    /// For git repositories, URL sources and local tarballs
+    /// For git repositories, URL sources, local tarballs and declared build inputs
     Sha(String),
 }
 
@@ -192,32 +192,33 @@ impl Library {
         match pkg.source {
             Source::Git { ref sha, .. }
             | Source::Url { ref sha, .. }
+            | Source::Local {
+                sha: Some(ref sha), ..
+            }
             | Source::RUniverse { ref sha, .. } => self
                 .non_repo_packages
                 .get(pkg.name.as_ref())
                 .and_then(|m| m.sha().map(|s| s == sha.as_str()))
                 .unwrap_or(false),
-            Source::Local { ref sha, .. } => {
-                if let Some(metadata) = self.non_repo_packages.get(pkg.name.as_ref()) {
-                    match metadata {
-                        LocalMetadata::Mtime(local_mtime) => {
-                            let current_mtime =
-                                match mtime_recursive(pkg.local_resolved_path.clone().unwrap()) {
-                                    Ok(m) => m,
-                                    Err(_) => return false,
-                                };
-                            current_mtime == *local_mtime
-                        }
-                        LocalMetadata::Sha(local_sha) => {
-                            if let Some(s) = sha {
-                                s == local_sha
-                            } else {
-                                false
-                            }
-                        }
+            Source::Local {
+                ref directory,
+                sha: None,
+                ..
+            } => {
+                let (Some(metadata), Some(root)) = (
+                    self.non_repo_packages.get(pkg.name.as_ref()),
+                    pkg.local_resolved_path.as_deref(),
+                ) else {
+                    return false;
+                };
+                match crate::local_inputs::snapshot(root, directory.as_deref(), None) {
+                    Ok(Some(hash)) => metadata.sha() == Some(hash.as_str()),
+                    Ok(None) => matches!(metadata, LocalMetadata::Mtime(t)
+                        if mtime_recursive(root).is_ok_and(|current| current == *t)),
+                    Err(error) => {
+                        log::debug!("Cannot check build inputs for {}: {error}", pkg.name);
+                        false
                     }
-                } else {
-                    false
                 }
             }
             Source::Repository { .. } => &self.packages[pkg.name.as_ref()] == pkg.version.as_ref(),
