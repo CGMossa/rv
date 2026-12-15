@@ -16,6 +16,7 @@ mod fs;
 mod git;
 mod http;
 mod library;
+mod local_inputs;
 mod lockfile;
 mod package;
 mod project_summary;

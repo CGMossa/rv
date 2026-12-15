@@ -53,6 +53,34 @@ See the [documentation site](https://a2-ai.github.io/rv-docs/) for installation 
 
 See the [documentation site](https://a2-ai.github.io/rv-docs/) for usage guides and configuration reference.
 
+### Local packages built from a subdirectory
+
+A local dependency such as `{ name = "pkg", path = "./local", directory = "R/pkg" }`
+can declare its build inputs in `local/R/pkg/.rv-build.toml`:
+
+```toml
+include = ["core", "Cargo.toml", "Cargo.lock"]
+exclude = ["R/pkg/rust-target"]
+```
+
+Use literal paths relative to the dependency root (`local` here). The package
+directory is always included. List every additional file or tree used by
+build hooks, including inputs outside the package. Exclusions prune a file
+or subtree. Missing paths are picked up when they appear. Only regular files
+and directories are supported. Paths cannot be absolute or contain `..`.
+The package, its DESCRIPTION and the manifest must remain included.
+
+With a manifest, rv stages the selected inputs and records a local digest of
+their names, contents and Unix file permission bits. Equal timestamps cannot
+hide edits. Touching a file alone leaves the digest unchanged. Existing R
+build rules, including `.Rbuildignore`, still apply to the staged sources.
+Only exclude files that cannot affect the build. Changes to external tools,
+environment variables or files outside this selection require a manual rebuild.
+
+Without the manifest, local builds keep their usual behavior. Adding or removing
+it causes a one-time rebuild. This option applies only to local directory
+dependencies with a package subdirectory. It does not change the lockfile.
+
 ## Contributing
 
 ### Getting started

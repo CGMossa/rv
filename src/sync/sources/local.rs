@@ -44,6 +44,17 @@ pub(crate) fn install_package(
         canon_path.clone()
     };
 
+    let selected = tempdir.path().join("inputs");
+    let fingerprint = if canon_path.is_dir() {
+        crate::local_inputs::snapshot(&actual_path, sub_dir.as_deref(), Some(&selected))?
+    } else {
+        None
+    };
+    let actual_path = if fingerprint.is_some() {
+        selected
+    } else {
+        actual_path
+    };
     let pkg_path = match &sub_dir {
         Some(dir) => actual_path.join(dir),
         None => actual_path.clone(),
@@ -135,8 +146,9 @@ pub(crate) fn install_package(
         }
     }
 
-    // If it's a dir, save the dir mtime and if it's a tarball its sha
-    let metadata = if canon_path.is_dir() {
+    let metadata = if let Some(hash) = fingerprint {
+        LocalMetadata::Sha(hash)
+    } else if canon_path.is_dir() {
         LocalMetadata::Mtime(mtime_recursive(&actual_path)?)
     } else {
         LocalMetadata::Sha(sha.unwrap())
